@@ -1,0 +1,9 @@
+{
+  "$schema":"https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name":"io.github.alkoohejim-hub/verifylayer-ppc",
+  "title":"VerifyLayer PPC",
+  "description":"Recalculate paid search KPIs and flag client report discrepancies against campaign CSV totals.",
+  "repository":{"url":"https://github.com/alkoohejim-hub/verifylayer-ppc","source":"github"},
+  "websiteUrl":"https://github.com/alkoohejim-hub/verifylayer-ppc#install",
+  "version":"0.1.0"
+}

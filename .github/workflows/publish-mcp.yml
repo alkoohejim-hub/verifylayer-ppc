@@ -1,0 +1,21 @@
+name: Publish MCP listing
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'alkoohejim-hub/verifylayer-ppc'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Publish verified metadata from this commit
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/server.json" -o server.json
+          curl --fail --location --silent --show-error https://github.com/modelcontextprotocol/registry/releases/download/v1.8.37/mcp-publisher_linux_amd64.tar.gz -o publisher.tgz
+          echo 'b02fb3df0a3ae35a1ebcf66cf64f367890360ac7a143c8a2a597f541586be4e4  publisher.tgz' | sha256sum -c -
+          tar xzf publisher.tgz mcp-publisher
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
