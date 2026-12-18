@@ -49,7 +49,7 @@ export function parse(csv){
   const n=i+start+2
   if(row.every(s=>!s.trim()))continue
   if(row.length!==head.length)fail('Row '+n+' has a different column count.')
-  if(row.some((s,j)=>![fields.spend,fields.clicks,fields.conversions,fields.revenue,fields.impressions].includes(j)&&/^(?:grand total|total)(?:\s*:.*)?$/i.test(s.trim()))){omitted.push(n);continue}
+  if(row.some((s,j)=>![fields.spend,fields.clicks,fields.conversions,fields.revenue,fields.impressions].includes(j)&&/^(?:(?:grand |sub ?)?totals?)(?:\s*:.*)?$/i.test(s.trim()))){omitted.push(n);continue}
   let fingerprint=JSON.stringify(row.map(x=>x.trim()))
   if(seen.has(fingerprint))fail('Identical record at row '+n+'. Remove duplicate rows or add identifiers to distinguish them.')
   seen.add(fingerprint)
@@ -81,6 +81,7 @@ export function parse(csv){
  if(omitted.length)warnings.push('Skipped total rows '+omitted.slice(0,20).join(', ')+'. Confirm their labels.')
  if(!currencies.size||currencies.has('$'))warnings.push('Currency not established. Confirm all amounts use the same currency.')
  if(!accounts.size)warnings.push('No account identifier. Check that the export belongs to the intended client.')
+ if(dates.size>1)warnings.push('Multiple dates in this export. Confirm the reporting range before relying on the totals.')
  if(!dates.size)warnings.push('No date column. Confirm that the export covers the report period.')
  const value=Object.fromEntries(Object.entries(sums).map(([k,x])=>[k,x.toString()]))
  const evidence={}
@@ -99,6 +100,12 @@ export function verify(csv,claims,previous=''){
  if(!Array.isArray(claims)||claims.length>100)fail('Up to 100 claims per report.')
  let results=claims.map(({metric,amount,change=false,page})=>{
   if(!Object.hasOwn(names,metric))fail('Unknown metric')
+  const match=String(amount).trim().match(/^(?:([A-Z]{3})\s+(.+)|(.+?)\s+([A-Z]{3}))$/)
+  const iso=match?.[1]||match?.[4]
+  if(iso){
+   if(change||unit(metric)||['clicks','conversions','impressions'].includes(metric)||iso!==current.currency)fail('Currency mismatch or missing currency code for '+names[metric])
+   amount=match[2]||match[3]
+  }
   let claimed=number(amount,names[metric],true)
   let str=String(amount).trim(),dp=(str.match(/\.(\d+)/)?.[1]||'').length
   if(dp>8)fail('Use at most eight decimal places for a claim.')
@@ -108,7 +115,7 @@ export function verify(csv,claims,previous=''){
   if('€£$'.includes(symbol)&&(u||['clicks','conversions','impressions'].includes(metric)||
     current.currency&&!(symbol==='€'?['EUR']:symbol==='£'?['GBP']:['$','USD','CAD','AUD','NZD','SGD','HKD']).includes(current.currency)))fail('Currency mismatch for '+names[metric])
   const ref=current.value[metric],base=prior?.value[metric]
-  let result={metric,change,page,claimed:claimed.toFixed(dp)+u}
+  let result={metric,change,page,currency:iso,claimed:claimed.toFixed(dp)+u}
   if(ref==null||(change&&(base==null||new D(base).lte(0))))return {...result,status:'unverified',reason:'Missing inputs or non-positive comparison base.'}
   let expected=change?new D(ref).minus(base).div(base).times(100):new D(ref)
   let digits=['clicks','impressions'].includes(metric)&&!change?0:dp
@@ -123,7 +130,10 @@ export function suggest(text){
   for(const line of page.split(/\r?\n/)){
    for(const [metric,pattern] of Object.entries(labels)){
     let m=line.match(new RegExp('\\b('+pattern+')\\b\\s*(?:was|of|is|:|=)?\\s*([$£€]?\\s*[+-]?\\d[\\d,]*(?:\\.\\d+)?\\s*[%x×]?)(?![\\w.]*\\w)','i'))
-    if(m&&found.length<100)found.push({metric,amount:m[2].trim().replace(/,$/,''),page:i+1,context:line.slice(0,180)})
+    if(m&&found.length<100){
+     const suffix=line.slice(m.index+m[0].length).trimStart().match(/^(USD|BHD|GBP|EUR|JPY|INR|AUD|NZD|SGD|CAD|HKD|CHF|AED|SAR|KWD|OMR|QAR|ZAR|CNY|MXN|BRL)\b/i)
+     found.push({metric,amount:m[2].trim().replace(/,$/,'')+(suffix?' '+suffix[1].toUpperCase():''),page:i+1,context:line.slice(0,180)})
+    }
    }
   }
  }

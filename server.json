@@ -5,5 +5,5 @@
   "description":"Recalculate paid search KPIs and flag client report discrepancies against campaign CSV totals.",
   "repository":{"url":"https://github.com/alkoohejim-hub/verifylayer-ppc","source":"github"},
   "websiteUrl":"https://github.com/alkoohejim-hub/verifylayer-ppc#install",
-  "version":"0.1.0"
+  "version":"0.1.1"
 }

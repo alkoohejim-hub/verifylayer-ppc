@@ -30,3 +30,9 @@ test('MCP stdio and all four tools',async()=>{
  assert.ok((await c.callTool({name:'campaign_totals',arguments:{csv:'broken'}})).isError)
  }finally{await c.close()}
 })
+test('plural totals and subtotals',()=>{const r=parse('Campaign,Cost,Orders\nOne,25,4\nTotals,25,4\nSubtotal,25,4\nGrand Totals,25,4');assert.equal(r.rows,1);assert.equal(r.value.spend,'25')})
+test('preserve report currency suffix and reject wrong currency',()=>{
+ assert.equal(status('spend','USD 5500'),'match')
+ assert.throws(()=>verify(sample,suggest('Spend: 5500 EUR')),/Currency/)
+ assert.equal(verify(sample,suggest('Spend: 5500 USD')).results[0].currency,'USD')
+})

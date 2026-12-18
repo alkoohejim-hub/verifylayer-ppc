@@ -1,1 +1,19 @@
-{"name":"verifylayer-ppc","version":"0.1.0","private":true,"type":"module","scripts":{"test":"node --test test/*.test.mjs","build":"node build.mjs"},"dependencies":{"@modelcontextprotocol/sdk":"1.32.3","decimal.js":"10.6.0","esbuild":"0.28.2","fflate":"0.8.4","papaparse":"5.7.2","pdfjs-dist":"6.5.438","zod":"4.6.7"}}
+{
+  "name": "verifylayer-ppc",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "decimal.js": "10.6.0",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.4",
+    "papaparse": "5.7.2",
+    "pdfjs-dist": "6.5.438",
+    "zod": "4.6.7"
+  }
+}

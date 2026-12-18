@@ -41,3 +41,7 @@ One account, one period and one currency per file. CSV or TSV with decimal point
 ### Usage
 
 Use this release locally for your internal reports, including your own client work. Keep the notices. No redistribution or resale of VerifyLayer code without permission. Third-party packages retain their licenses. This tool cannot certify the accuracy of source data. Verify results before acting. File a public issue with synthetic rows only.
+
+### Web companion
+
+The linked free checker also accepts .xlsx data sheets without formulas and text-based .docx, .pptx and PDF reports. Workbook values use stored numbers and include hidden rows. Source formats, currency and extracted suggestions need manual confirmation. The local MCP works on supplied CSV and text only. For multiple accounts, [see the offline agency kit](https://verifylayer-agency.alkoohejim.chatgpt.site/).
