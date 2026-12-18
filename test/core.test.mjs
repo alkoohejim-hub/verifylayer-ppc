@@ -36,3 +36,54 @@ test('preserve report currency suffix and reject wrong currency',()=>{
  assert.throws(()=>verify(sample,suggest('Spend: 5500 EUR')),/Currency/)
  assert.equal(verify(sample,suggest('Spend: 5500 USD')).results[0].currency,'USD')
 })
+test('currency qualifiers survive suggestions, including parentheses and uncommon codes',()=>{
+ for(const text of ['Spend: 5500 EGP','Cost: 5500.00 (GBP)','Spend: egp 5500','Cost (egp): 5500','Spend: 5500 KES','Spend: 5500 in GBP']){
+  assert.equal(suggest(text).length,1)
+  assert.throws(()=>verify(sample,suggest(text)),/Currency/)
+ }
+ for(const text of ['Spend: USD 5500','Spend: 5500 (usd)','Spend (USD): 5500']){
+  assert.equal(verify(sample,suggest(text)).results[0].status,'match')
+ }
+})
+test('match compound labels once and preserve neighboring figures',()=>{
+ const claims=suggest('Return on ad spend: 3.00x and spend: 5500 CPA: 39.29')
+ assert.deepEqual(claims.map(c=>c.metric),['roas','spend','cpa'])
+ assert.ok(verify(sample,claims).results.every(r=>r.status==='match'))
+})
+test('a total in a note does not suppress campaign spend',()=>{
+ const csv='Campaign,Notes,Cost\nA,Live,5500\nB,Total,1500\nTotal: All,,7000'
+ assert.equal(status('spend','5500',csv),'mismatch')
+ assert.equal(parse(csv).value.spend,'7000')
+ assert.equal(parse('Notes,Cost\nLive,5500\nTotal,1500').value.spend,'7000')
+})
+test('retain physical row numbers across leading and internal blank lines',()=>{
+ const csv='\uFEFF\r\n   \r\nCampaign,Cost\r\nA,10\r\n\r\nB,20\r\nTotals,30\r\n'
+ const parsed=parse(csv)
+ assert.equal(parsed.sourceRows,'4, 6')
+ assert.ok(parsed.warnings.some(w=>w.includes('total rows 7.')))
+ assert.throws(()=>parse(csv.replace('B,20','B,no')),/row 6/)
+})
+test('only change claims are unverified when dates overlap or an export is reused',()=>{
+ const current='Account,Currency,Date,Cost\nA,USD,2026-11-30,5500'
+ const claims=[{metric:'spend',change:true,amount:'0%'},{metric:'spend',amount:'5500'}]
+ for(const [csv,prior] of [[current,current],[current,current.replace('5500','5000')],[sample,sample.replaceAll('\n','\r\n')]]){
+  const [change,total]=verify(csv,claims,prior).results
+  assert.equal(change.status,'unverified')
+  assert.match(change.reason,/overlap|identical/i)
+  assert.equal(total.status,'match')
+ }
+ assert.equal(verify(current,claims,current.replace('11-30','10-31')).results[0].status,'match')
+})
+test('reject inverted or overlapping dated comparisons without requiring exact label matches',()=>{
+ const csv='Date,Cost\n2026-11-01,20\n2026-11-30,30'
+ const claims=[{metric:'spend',amount:'0%',change:true}]
+ for(const date of ['2026-11','2026-11-15','2026/12/01']){
+  assert.equal(verify(csv,claims,'Date,Cost\n'+date+',50').results[0].status,'unverified')
+ }
+ assert.equal(verify(csv,claims,'Date,Cost\n2026-10,50').results[0].status,'match')
+})
+test('skip incomplete amounts and conflicting currency qualifiers',()=>{
+ for(const text of ['Spend: 5 500 GBP','Spend: 5.500,00 EUR','Spend: 5.5k','Spend (USD): 5500 EGP']){
+  assert.deepEqual(suggest(text),[])
+ }
+})

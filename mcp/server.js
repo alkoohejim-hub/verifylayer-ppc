@@ -2,7 +2,7 @@ import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js'
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js'
 import {z} from 'zod'
 import {names,parse,sample,sampleReport,suggest,verify} from '../src/engine.js'
-const mcp=new McpServer({name:'verifylayer-ppc',version:'0.1.1'})
+const mcp=new McpServer({name:'verifylayer-ppc',version:'0.1.2'})
 const csv=z.string().min(1).max(3000000)
 function add(name,description,inputSchema,fn){
  mcp.registerTool(name,{description,inputSchema,annotations:{readOnlyHint:true,openWorldHint:false,destructiveHint:false,idempotentHint:true}},async args=>{

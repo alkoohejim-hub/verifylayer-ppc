@@ -6,20 +6,24 @@ Before sending a paid search report, check the account-level claims against camp
 
 ### Install
 
-Use Node.js 22.14 or newer. Extract the distribution, change to the folder containing package.json and run:
+1. Use Node.js 22.14 or newer and a local MCP client that supports stdio.
+2. [Download the ready-to-run ZIP](https://github.com/alkoohejim-hub/verifylayer-ppc/releases/latest/download/verifylayer-mcp.zip) and extract it to a permanent folder. The server includes its dependencies.
+3. Add `verifylayer` to your client's MCP configuration. Use the full path to the extracted `verifylayer.mjs`. If your client cannot find Node, replace `node` with its full path too.
+
+```json
+{"mcpServers":{"verifylayer":{"command":"node","args":["/absolute/path/to/verifylayer/verifylayer.mjs"]}}}
+```
+
+Restart the client. Ask “Run demo_report and show the weighted CPA and the two discrepancies.” The fictional CPA should be 39.29 and CTR should be 3.33%.
+
+### Run from source
+
+The repository and the download both include the server source. To use the source version, run the following in the folder containing `package.json`, then point your client at `mcp/server.js` in that folder.
 
 ```sh
 npm ci --ignore-scripts
 npm test
 ```
-
-Add an entry to any local MCP client that supports stdio. Replace both paths as needed. Use an absolute Node path if your desktop client does not inherit PATH.
-
-```json
-{"mcpServers":{"verifylayer":{"command":"node","args":["/absolute/path/to/verifylayer/mcp/server.js"]}}}
-```
-
-Restart the client. Ask “Run demo_report and show the weighted CPA and the two discrepancies.” The fictional CPA should be 39.29 and CTR should be 3.33%.
 
 ### Tools
 

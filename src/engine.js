@@ -25,12 +25,16 @@ function number(s,where,claim=false){
 }
 export function parse(csv){
  if(typeof csv!=='string'||csv.length>3000000)fail('Use a CSV under 3 million characters.')
- let text=csv.replace(/^\uFEFF/,'').trim()
- let lines=text.split(/\r\n|\n|\r/)
- let start=lines.slice(0,16).findIndex(line=>/([,;\t]|^)"?\s*(?:(?:total )?cost|(?:ad )?spend|amount spent(?: \([A-Z]{3}\))?)\s*"?\s*([,;\t]|$)/i.test(line))
- if(start<0)fail('Add a Cost or Spend header. Use the template for a supported layout.')
- const p=Papa.parse(lines.slice(start).join('\n'),{skipEmptyLines:false,delimitersToGuess:[',','\t',';']})
- if(p.errors.some(e=>e.code!=="UndetectableDelimiter"||/[,;\t]/.test(lines[start]))||p.data.some(row=>row.some(s=>/[\r\n]/.test(s))))fail('CSV contains malformed or multiline records. Use one record per line.')
+ // Retain physical row numbers even when the worksheet starts with blank rows.
+ const lines=csv.replace(/^\uFEFF/,'').split(/\r\n|\n|\r/)
+ const first=Math.max(0,lines.findIndex(line=>line.trim()))
+ const offset=lines.slice(first,first+16).findIndex(line=>/([,;\t]|^)"?\s*(?:(?:total )?cost|(?:ad )?spend|amount spent(?: \([A-Z]{3}\))?)\s*"?\s*([,;\t]|$)/i.test(line))
+ if(offset<0)fail('Add a Cost or Spend header. Use the template for a supported layout.')
+ const start=first+offset
+ // Guess from the header alone so blank data rows cannot change the delimiter.
+ const {delimiter}=Papa.parse(lines[start],{delimitersToGuess:[',','\t',';']}).meta
+ const p=Papa.parse(lines.slice(start).join('\n'),{skipEmptyLines:false,delimiter})
+ if(p.errors.length||p.data.some(row=>row.some(s=>/[\r\n]/.test(s))))fail('CSV contains malformed or multiline records. Use one record per line.')
  const head=p.data.shift().map(norm)
  let fields={},warnings=[],currencies=new Set(),accounts=new Set(),dates=new Set(),seen=new Set(),ranges=[],omitted=[]
  const moneyHeader=/^amount spent \(([a-z]{3})\)$/
@@ -49,7 +53,7 @@ export function parse(csv){
   const n=i+start+2
   if(row.every(s=>!s.trim()))continue
   if(row.length!==head.length)fail('Row '+n+' has a different column count.')
-  if(row.some((s,j)=>![fields.spend,fields.clicks,fields.conversions,fields.revenue,fields.impressions].includes(j)&&/^(?:(?:grand |sub ?)?totals?)(?:\s*:.*)?$/i.test(s.trim()))){omitted.push(n);continue}
+  if(fields.campaign!=null&&/^(?:grand |sub ?)?totals?(?:\s*:.*)?$/i.test(row[fields.campaign].trim())){omitted.push(n);continue}
   let fingerprint=JSON.stringify(row.map(x=>x.trim()))
   if(seen.has(fingerprint))fail('Identical record at row '+n+'. Remove duplicate rows or add identifiers to distinguish them.')
   seen.add(fingerprint)
@@ -94,10 +98,33 @@ export function parse(csv){
  for(let k in sums)evidence[k]='Sum of '+head[fields[k]]+' · column '+(fields[k]+1)
  return {rows:seen.size,sourceRows:ranges.map(([a,b])=>a===b?String(a):a+'–'+b).join(', '),currency:[...currencies][0]||'',account:[...accounts][0]||'',dates:[...dates],value,evidence,warnings}
 }
+function comparisonIssue(csv,current,previous,prior){
+ if(!prior)return
+ const canonical=s=>s.trim().replace(/\r\n?/g,'\n')
+ if(canonical(csv)===canonical(previous))return 'Current and previous exports are identical. Supply separate periods.'
+ const previousDates=new Set(prior.dates)
+ if(current.dates.some(d=>previousDates.has(d)))return 'Current and previous dates overlap. Check both exports.'
+ // Compare ranges only for unambiguous year-first labels. Leave locale-specific dates for human review.
+ const range=dates=>{
+  if(!dates.length)return
+  let first=Infinity,last=-Infinity
+  for(const date of dates){
+   const m=date.match(/^(\d{4})[-/](0?[1-9]|1[0-2])(?:[-/](0?[1-9]|[12]\d|3[01]))?$/)
+   if(!m)return
+   const month=Number(m[1])*10000+Number(m[2])*100
+   first=Math.min(first,month+Number(m[3]||1))
+   last=Math.max(last,month+Number(m[3]||31))
+  }
+  return {first,last}
+ }
+ const currentRange=range(current.dates),priorRange=range(prior.dates)
+ if(currentRange&&priorRange&&currentRange.first<=priorRange.last)return 'Reporting periods overlap or are out of order. Check both exports.'
+}
 export function verify(csv,claims,previous=''){
  const current=parse(csv), prior=previous?parse(previous):null
  if(prior)for(const k of ['currency','account'])if(prior[k]&&current[k]&&prior[k]!==current[k])fail('Prior and current '+k+' differ.')
  if(!Array.isArray(claims)||claims.length>100)fail('Up to 100 claims per report.')
+ const issue=claims.some(c=>c.change)&&comparisonIssue(csv,current,previous,prior)
  let results=claims.map(({metric,amount,change=false,page})=>{
   if(!Object.hasOwn(names,metric))fail('Unknown metric')
   const match=String(amount).trim().match(/^(?:([A-Z]{3})\s+(.+)|(.+?)\s+([A-Z]{3}))$/)
@@ -116,6 +143,7 @@ export function verify(csv,claims,previous=''){
     current.currency&&!(symbol==='€'?['EUR']:symbol==='£'?['GBP']:['$','USD','CAD','AUD','NZD','SGD','HKD']).includes(current.currency)))fail('Currency mismatch for '+names[metric])
   const ref=current.value[metric],base=prior?.value[metric]
   let result={metric,change,page,currency:iso,claimed:claimed.toFixed(dp)+u}
+  if(change&&issue)return {...result,status:'unverified',reason:issue}
   if(ref==null||(change&&(base==null||new D(base).lte(0))))return {...result,status:'unverified',reason:'Missing inputs or non-positive comparison base.'}
   let expected=change?new D(ref).minus(base).div(base).times(100):new D(ref)
   let digits=['clicks','impressions'].includes(metric)&&!change?0:dp
@@ -124,16 +152,36 @@ export function verify(csv,claims,previous=''){
  return {current,prior,results,scope:'Only supplied claims checked, rounded to displayed precision. Independently confirm account, dates, attribution, currencies and aggregation. Source data is not certified.'}
 }
 const labels={spend:'(?:ad )?spend|cost',revenue:'revenue|conv\\.? value',conversions:'conversions|orders|purchases',clicks:'clicks',impressions:'impressions',cpa:'CPA|cost per (?:acquisition|conversion|order)',roas:'ROAS|return on ad spend',cpc:'CPC|cost per click',ctr:'CTR|click.through rate',cvr:'CVR|conversion rate',cpm:'CPM'}
+// Consume each label and value together. This keeps “return on ad spend” from also
+// generating a separate spend claim for the very same number.
+const labelPattern=Object.entries(labels).map(([key,pattern])=>'(?<'+key+'>'+pattern+')').join('|')
+const currencyCodes=new Set(Intl.supportedValuesOf?.('currency')||[])
+const pairPattern=new RegExp([
+ String.raw`\b(?:${labelPattern})\b\s*(?:\(\s*(?<labelCode>[a-z]{3})\s*\)\s*)?`,
+ String.raw`(?:(?:was|of|is|:|=)\s*)?(?:(?<prefix>[a-z]{3})\s+)?`,
+ String.raw`(?<amount>(?:[$£€]\s*)?[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s*[%x×])?)`,
+ String.raw`(?!\w|[.,]\d|\s+\d)`
+].join(''),'gi')
+function trailingCurrency(text){
+ const suffix=text.match(/^\s*(?:in\s+)?(?:\(\s*([A-Za-z]{3})\s*\)|([A-Za-z]{3})\b)/i)
+ if(!suffix||suffix[1])return suffix?.[1]
+ const word=suffix[2]
+ if(currencyCodes.has(word.toUpperCase()))return word
+ // Preserve uppercase codes unknown to an older browser, excluding neighboring KPI labels.
+ if(/^[A-Z]{3}$/.test(word)&&!/^(AND|FOR|PER|CPA|CPC|CPM|CTR|CVR)$/.test(word))return word
+}
 export function suggest(text){
  let found=[]
  for(const [i,page] of text.split('\f').entries()){
   for(const line of page.split(/\r?\n/)){
-   for(const [metric,pattern] of Object.entries(labels)){
-    let m=line.match(new RegExp('\\b('+pattern+')\\b\\s*(?:was|of|is|:|=)?\\s*([$£€]?\\s*[+-]?\\d[\\d,]*(?:\\.\\d+)?\\s*[%x×]?)(?![\\w.]*\\w)','i'))
-    if(m&&found.length<100){
-     const suffix=line.slice(m.index+m[0].length).trimStart().match(/^(USD|BHD|GBP|EUR|JPY|INR|AUD|NZD|SGD|CAD|HKD|CHF|AED|SAR|KWD|OMR|QAR|ZAR|CNY|MXN|BRL)\b/i)
-     found.push({metric,amount:m[2].trim().replace(/,$/,'')+(suffix?' '+suffix[1].toUpperCase():''),page:i+1,context:line.slice(0,180)})
-    }
+   for(const m of line.matchAll(pairPattern)){
+    const metric=Object.keys(labels).find(key=>m.groups[key])
+    const {labelCode,prefix,amount}=m.groups
+    const code=trailingCurrency(line.slice(m.index+m[0].length))
+    const currencies=new Set([labelCode,prefix,code].filter(Boolean).map(s=>s.toUpperCase()))
+    if(currencies.size>1)continue
+    found.push({metric,amount:amount.trim()+(currencies.size?' '+[...currencies][0]:''),page:i+1,context:line.slice(0,180)})
+    if(found.length===100)return found
    }
   }
  }
