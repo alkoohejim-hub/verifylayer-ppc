@@ -1,0 +1,4 @@
+interface:
+  display_name: "VerifyLayer PPC"
+  short_description: "Check paid search report figures against CSV exports"
+  default_prompt: "Use $verifylayer-ppc to check this report against my campaign export and show corrections with evidence."

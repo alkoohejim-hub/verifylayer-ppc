@@ -16,6 +16,12 @@ Before sending a paid search report, check the account-level claims against camp
 
 Restart the client. Ask “Run demo_report and show the weighted CPA and the two discrepancies.” The fictional CPA should be 39.29 and CTR should be 3.33%.
 
+### Optional review skill
+
+If your assistant supports skills, [download the review skill](https://github.com/alkoohejim-hub/verifylayer-ppc/releases/download/v0.1.2/verifylayer-ppc-skill.zip) and place the extracted `verifylayer-ppc` folder in its skills directory. It works alongside the configured MCP server. [Read the instructions](https://github.com/alkoohejim-hub/verifylayer-ppc/blob/main/skills/verifylayer-ppc/SKILL.md) before enabling it.
+
+Try “Check this draft against my campaign CSV and last month’s export. Show the incorrect figures, the source rows and anything you cannot verify.” For confidential data, check your assistant provider’s data policy first.
+
 ### Run from source
 
 The repository and the download both include the server source. To use the source version, run the following in the folder containing `package.json`, then point your client at `mcp/server.js` in that folder.
